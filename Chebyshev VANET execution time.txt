@@ -1,0 +1,184 @@
+import time
+from sympy import symbols, expand, simplify
+import hashlib
+
+# -------------------------
+# Define helper functions
+# -------------------------
+def hash_function(data):
+    """Compute SHA-256 hash of the given string."""
+    return hashlib.sha256(data.encode()).hexdigest()
+
+def xor_operation(a, b):
+    """
+    Performs XOR operation between two strings.
+    If the string is not in hex, it converts it to hex first.
+    """
+    # Convert to hex if not already
+    a_hex = a.encode().hex() if not all(c in "0123456789abcdefABCDEF" for c in a) else a
+    b_hex = b.encode().hex() if not all(c in "0123456789abcdefABCDEF" for c in b) else b
+    # Pad the shorter one with zeros
+    max_len = max(len(a_hex), len(b_hex))
+    a_hex = a_hex.zfill(max_len)
+    b_hex = b_hex.zfill(max_len)
+    return hex(int(a_hex, 16) ^ int(b_hex, 16))[2:]
+
+def chebyshev_poly(n, x):
+    """
+    Compute the Chebyshev polynomial of the first kind T_n(x) recursively.
+    T_0(x)=1, T_1(x)=x, and for n>=2, T_n(x)=2*x*T_{n-1}(x)-T_{n-2}(x).
+    """
+    if n == 0:
+        return 1
+    elif n == 1:
+        return x
+    else:
+        T0 = 1
+        T1 = x
+        for i in range(2, n + 1):
+            Tn = expand(2 * x * T1 - T0)
+            T0, T1 = T1, Tn
+        return Tn
+
+# -------------------------
+# Define symbol
+# -------------------------
+x = symbols('x')
+
+# -------------------------
+# User input for n and m
+# -------------------------
+n = int(input("Enter the value of n: "))
+m = int(input("Enter the value of m: "))
+
+# -------------------------
+# Compute Chebyshev Polynomials T_n(x) and T_m(x)
+# -------------------------
+start = time.perf_counter()
+Tn_expr = chebyshev_poly(n, x)
+Tn_time = (time.perf_counter() - start) * 1000  # milliseconds
+
+start = time.perf_counter()
+Tm_expr = chebyshev_poly(m, x)
+Tm_time = (time.perf_counter() - start) * 1000  # milliseconds
+
+# -------------------------
+# Compute Composition: T_n(T_m(x))
+# -------------------------
+start = time.perf_counter()
+Tn_of_Tm = expand(Tn_expr.subs(x, Tm_expr))
+comp1_time = (time.perf_counter() - start) * 1000  # milliseconds
+
+# -------------------------
+# Compute Composition: T_m(T_n(x))
+# -------------------------
+start = time.perf_counter()
+Tm_of_Tn = expand(Tm_expr.subs(x, Tn_expr))
+comp2_time = (time.perf_counter() - start) * 1000  # milliseconds
+
+# -------------------------
+# Compute Chebyshev Polynomial: T_{n*m}(x)
+# -------------------------
+start = time.perf_counter()
+Tnm_expr = chebyshev_poly(n * m, x)
+Tnm_time = (time.perf_counter() - start) * 1000  # milliseconds
+
+# -------------------------
+# Verification: Compare compositions with T_{n*m}(x)
+# -------------------------
+start = time.perf_counter()
+diff1 = simplify(Tn_of_Tm - Tnm_expr)
+diff2 = simplify(Tm_of_Tn - Tnm_expr)
+verif_time = (time.perf_counter() - start) * 1000  # milliseconds
+
+# -------------------------
+# Measure Average Time for Low-Level Operations
+# -------------------------
+n_iterations = 10000
+
+# Hash function timing
+start = time.perf_counter()
+for _ in range(n_iterations):
+    _ = hash_function("test string")
+hash_total_time = time.perf_counter() - start
+avg_hash_time = (hash_total_time / n_iterations) * 1000  # ms per operation
+
+# XOR operation timing
+start = time.perf_counter()
+for _ in range(n_iterations):
+    _ = xor_operation("test string", "another test")
+xor_total_time = time.perf_counter() - start
+avg_xor_time = (xor_total_time / n_iterations) * 1000  # ms per operation
+
+# Modulus operation timing (using pow with modulus)
+modulus = 10**9+7  # example modulus
+start = time.perf_counter()
+for _ in range(n_iterations):
+    _ = pow(2, 123456789, modulus)
+mod_total_time = time.perf_counter() - start
+avg_mod_time = (mod_total_time / n_iterations) * 1000  # ms per operation
+
+# -------------------------
+# Print the results and table
+# -------------------------
+print("\nComputed Chebyshev Polynomials:")
+print("T_{}(x) =".format(n), Tn_expr)
+print("T_{}(x) =".format(m), Tm_expr)
+
+print("\nCompositions:")
+print("T_{}(T_{}(x)) =".format(n, m), Tn_of_Tm)
+print("T_{}(T_{}(x)) =".format(m, n), Tm_of_Tn)
+
+print("\nChebyshev Polynomial T_{}(x) (degree n*m) =".format(n * m), Tnm_expr)
+
+print("\nVerification:")
+print("T_{}(T_{}(x)) - T_{}(x) simplifies to:".format(n, m, n*m), diff1)
+print("T_{}(T_{}(x)) - T_{}(x) simplifies to:".format(m, n, n*m), diff2)
+if diff1 == 0 and diff2 == 0:
+    print("Verification successful: T_{}(T_{}(x)) = T_{}(T_{}(x)) = T_{}(x)".format(n, m, m, n, n*m))
+else:
+    print("Verification failed: There is a discrepancy in the computed expressions.")
+
+print("\nExecution Times (in milliseconds):")
+print("{:<40} {:>20}".format("Operation", "Time (ms)"))
+print("-" * 62)
+print("{:<40} {:>20.6f}".format("Chebyshev T_{}(x) computation".format(n), Tn_time))
+print("{:<40} {:>20.6f}".format("Chebyshev T_{}(x) computation".format(m), Tm_time))
+print("{:<40} {:>20.6f}".format("T_{}(T_{}(x)) composition".format(n, m), comp1_time))
+print("{:<40} {:>20.6f}".format("T_{}(T_{}(x)) composition".format(m, n), comp2_time))
+print("{:<40} {:>20.6f}".format("Chebyshev T_{}(x) computation".format(n * m), Tnm_time))
+print("{:<40} {:>20.6f}".format("Verification", verif_time))
+print("{:<40} {:>20.6f}".format("Hash function", avg_hash_time))
+print("{:<40} {:>20.6f}".format("XOR operation", avg_xor_time))
+print("{:<40} {:>20.6f}".format("Modulus operation", avg_mod_time))
+
+Output:Enter the value of n: 2
+Enter the value of m: 3
+
+Computed Chebyshev Polynomials:
+T_2(x) = 2*x**2 - 1
+T_3(x) = 4*x**3 - 3*x
+
+Compositions:
+T_2(T_3(x)) = 32*x**6 - 48*x**4 + 18*x**2 - 1
+T_3(T_2(x)) = 32*x**6 - 48*x**4 + 18*x**2 - 1
+
+Chebyshev Polynomial T_6(x) (degree n*m) = 32*x**6 - 48*x**4 + 18*x**2 - 1
+
+Verification:
+T_2(T_3(x)) - T_6(x) simplifies to: 0
+T_3(T_2(x)) - T_6(x) simplifies to: 0
+Verification successful: T_2(T_3(x)) = T_3(T_2(x)) = T_6(x)
+
+Execution Times (in milliseconds):
+Operation                                           Time (ms)
+--------------------------------------------------------------
+Chebyshev T_2(x) computation                         0.252886
+Chebyshev T_3(x) computation                         0.133808
+T_2(T_3(x)) composition                              0.164808
+T_3(T_2(x)) composition                              0.121296
+Chebyshev T_6(x) computation                         0.151918
+Verification                                         0.130006
+Hash function                                        0.001095
+XOR operation                                        0.002363
+Modulus operation                                    0.002281

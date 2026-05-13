@@ -1,0 +1,49 @@
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Scheme labels
+schemes = [
+    "Jiyun Yang et al.",
+    "Jie Ciu et al.",
+    "Tomar et al.",
+    "Abdelfatah et al.",
+    "Our work"
+]
+
+# Base communication costs in bytes
+base_comm_costs = np.array([
+    84,    # Jiyun Yang et al.
+    364,   # Jie Ciu et al.
+    620,   # Tomar et al.
+    484,   # Abdelfatah et al.
+    126    # Our work
+])
+
+# Values of n
+n_values = [20, 40, 60, 80, 100]
+
+# Scale communication cost linearly with n
+scaled_comm_costs = [base_comm_costs * n for n in n_values]
+
+# Bar chart setup
+bar_width = 0.15
+x = np.arange(len(n_values))
+
+# Plotting
+plt.figure(figsize=(14, 7))
+
+# Plot each scheme's communication cost
+for i, scheme in enumerate(schemes):
+    y_values = [costs[i] for costs in scaled_comm_costs]
+    plt.bar(x + i * bar_width, y_values, width=bar_width, label=scheme)
+
+# Chart aesthetics
+plt.xlabel('Number of Messages (n)', fontsize=12)
+plt.ylabel('Total Communication Cost (bytes)', fontsize=12)
+plt.title('Communication Cost Comparison of Schemes vs. Number of Messages', fontsize=14)
+plt.xticks(x + bar_width * 2, [f'n={n}' for n in n_values])
+plt.legend()
+plt.grid(True, axis='y', linestyle='--', alpha=0.7)
+plt.tight_layout()
+
+plt.show()

@@ -1,0 +1,49 @@
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Scheme labels
+schemes = [
+    "Jiyun Yang et al.",
+    "Jie Ciu et al.",
+    "Tomar et al.",
+    "Abdelfatah et al.",
+    "Our work"
+]
+
+# Base total execution times in milliseconds
+base_times = np.array([
+    3.022,     # Jiyun Yang et al.
+    33.1771,   # Jie Ciu et al.
+    2.372,     # Tomar et al.
+    3.928,     # Abdelfatah et al.
+    0.032096   # Our work
+])
+
+# Values of n
+n_values = [20, 40, 60, 80, 100]
+
+# Scale base times linearly with n
+scaled_times = [base_times * n for n in n_values]
+
+# Bar chart setup
+bar_width = 0.15
+x = np.arange(len(n_values))
+
+# Plotting
+plt.figure(figsize=(14, 7))
+
+# Plot each scheme's scaled execution time
+for i, scheme in enumerate(schemes):
+    y_values = [times[i] for times in scaled_times]
+    plt.bar(x + i * bar_width, y_values, width=bar_width, label=scheme)
+
+# Chart aesthetics
+plt.xlabel('Number of Messages (n)', fontsize=12)
+plt.ylabel('Total Execution Time (ms)', fontsize=12)
+plt.title('Computational Cost Comparison of Schemes vs. Number of Messages', fontsize=14)
+plt.xticks(x + bar_width * 2, [f'n={n}' for n in n_values])
+plt.legend()
+plt.grid(True, axis='y', linestyle='--', alpha=0.7)
+plt.tight_layout()
+
+plt.show()

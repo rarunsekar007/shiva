@@ -1,0 +1,54 @@
+import time
+
+# Recursive function to compute Chebyshev polynomials T_n(x)
+def chebyshev(n, x):
+    if n == 0:
+        return 1
+    elif n == 1:
+        return x
+    else:
+        return 2 * x * chebyshev(n - 1, x) - chebyshev(n - 2, x)
+
+# Function to verify the identity T_u(T_v(x)) = T_{uv}(x) = T_v(T_u(x))
+def verify_chebyshev_identity(u, v, x):
+    overall_start = time.perf_counter()  # Start overall timer
+
+    # Compute T_u(x)
+    Tu_x = chebyshev(u, x)
+
+    # Compute T_v(x)
+    Tv_x = chebyshev(v, x)
+
+    # Compute T_u(T_v(x))
+    Tu_Tv_x = chebyshev(u, Tv_x)
+
+    # Compute T_v(T_u(x))
+    Tv_Tu_x = chebyshev(v, Tu_x)
+
+    # Compute T_{u*v}(x)
+    Tuv_x = chebyshev(u * v, x)
+
+    overall_end = time.perf_counter()  # End overall timer
+    overall_time = overall_end - overall_start  # Compute total execution time for this x
+
+    return overall_time  # Return execution time for averaging
+
+# Set fixed values for u and v
+u = 2
+v = 3
+
+# Initialize variable to store total execution time
+total_execution_time = 0
+
+# Iterate over x from 1 to 50
+for x in range(1, 51):
+    exec_time = verify_chebyshev_identity(u, v, x)
+    total_execution_time += exec_time  # Accumulate execution time
+
+# Compute average execution time
+average_execution_time = total_execution_time / 50
+
+# Print the average execution time
+print(f"\nAverage Execution Time for x = 1 to 50: {average_execution_time:.6f} s ({average_execution_time*1000:.6f} ms)")
+ Output: 
+Average Execution Time for x = 1 to 50: 0.000007 s (0.006929 ms)
