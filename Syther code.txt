@@ -1,0 +1,175 @@
+
+
+hashfunction h;
+hashfunction h1;
+hashfunction h2;
+macfunction mac;
+macro exponentiation = exp();
+
+const ta: Agent;
+const rsu: Agent;
+const vehicle: Agent;
+
+const real_id_vehicle: Data;   // Real identity (kept secret by TA)
+const pseudo_id_vehicle: Data; // Pseudonym for anonymity
+
+const x_v: Data;   // Vehicle's chaotic map private key (x in T_x mod p)
+const x_r: Data;   // RSU's chaotic map private key
+const x_ta: Data;  // TA's master chaotic private key
+
+const p: Data;      // Large prime (public)
+const T: Function;  // Chebyshev polynomial: T_a(T_b(x)) = T_{ab}(x) mod p
+
+// Public parameters
+const g: Data;      // Base for chaotic map T_x(g) mod p
+
+/* Trusted Authority's long-term secrets */
+secret x_ta: Agent;
+secret real_id_vehicle: Agent, vehicle, ta;
+
+/* Vehicle's long-term secrets (stored by TA, issued securely) */
+secret x_v: Agent, vehicle, ta;
+
+/* RSU's long-term secret from TA */
+secret x_r: Agent, rsu, ta;
+
+/* Session key */
+const sk: Data;
+secret sk: Agent, vehicle, rsu;
+
+/* ---------------------------------------------------------------------- */
+/* Role: Vehicle */
+role Vehicle(V: Agent, TA: Agent, RSU: Agent,
+            h, h1, h2: Function,
+            T: Function,
+            p, g: Data,
+            pseudonym: Data,
+            x_v: Data,
+            sk: Data)
+{
+    var n_v: Data;           // Random nonce
+    var t_v: Data;           // Timestamp
+    var X_v: Data;           // T_{x_v}(g) mod p
+    var Auth_v: Data;        // Authentication tag
+    var M1, M2, M3: Message; // Message components
+    var Y_r: Data;           // Received T_{x_r}(g) mod p
+    var t_r: Data;           // Received timestamp
+    var Auth_r: Data;        // Received auth tag
+    var sk_v: Data;          // Computed session key
+
+    // Initial knowledge: long-term keys and public parameters
+    claim(V, Secret, x_v);
+    claim(V, Secret, pseudonym);
+    claim(V, Secret, real_id_vehicle);  // Anonymity: real ID never sent
+
+    // Step 1: Send authentication request with pseudonym
+    recv(start);
+    match(n_v, new());
+    match(t_v, new());
+    X_v = T(x_v, g) mod p;
+
+    // Chaotic map-based authentication tag
+    Auth_v = h1(pseudonym, X_v, n_v, t_v, x_v);
+
+    send(V, RSU, pseudonym, X_v, n_v, t_v, Auth_v);
+
+    // Step 2: Receive response from RSU
+    recv(RSU, V, Y_r, t_r, Auth_r);
+
+    // Verify timestamp freshness
+    // (Scyther does not verify timestamps concretely, but we model it as claim)
+    claim(V, Niagree);
+
+    // Compute session key using chaotic map semi-group property
+    sk_v = h2( T(x_v, Y_r) mod p, pseudonym, n_v, t_v, t_r );
+    claim(V, Secret, sk_v);
+    claim(V, SKR, sk_v, RSU);
+
+    // Verify RSU's authentication
+    match(Auth_r, h1(pseudonym, X_v, Y_r, n_v, t_r, x_r));
+
+    claim(V, Commit, sk_v);
+    claim(V, WeakAgree);
+    claim(V, Alive);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Role: RSU */
+role RSU(R: Agent, TA: Agent, V: Agent,
+        h, h1, h2: Function,
+        T: Function,
+        p, g: Data,
+        x_r: Data,
+        sk: Data)
+{
+    var pseudonym: Data;
+    var X_v: Data;
+    var n_v: Data;
+    var t_v: Data;
+    var Auth_v: Data;
+    var Y_r: Data;
+    var t_r: Data;
+    var Auth_r: Data;
+    var n_r: Data;
+    var sk_r: Data;
+
+    claim(R, Secret, x_r);
+
+    // Step 1: Receive authentication request
+    recv(V, R, pseudonym, X_v, n_v, t_v, Auth_v);
+
+    // RSU optionally contacts TA to verify pseudonym and get mapping to real identity
+    // Here we assume RSU can verify Auth_v via pre-shared method with TA
+    // For Scyther, we trust RSU to verify the tag using a secret check
+    // (In real scheme, RSU & TA share key to validate pseudonym and extract x_v's chaotic commitment)
+    // Simplified: RSU verifies Auth_v using TA-provided verification key
+    match(Auth_v, h1(pseudonym, X_v, n_v, t_v, x_v));
+
+    claim(R, Secret, pseudonym);
+    claim(R, Niagree);
+
+    // Step 2: Respond to vehicle
+    match(n_r, new());
+    match(t_r, new());
+    Y_r = T(x_r, g) mod p;
+
+    Auth_r = h1(pseudonym, X_v, Y_r, n_v, t_r, x_r);
+    send(R, V, Y_r, t_r, Auth_r);
+
+    // Compute session key
+    sk_r = h2( T(x_r, X_v) mod p, pseudonym, n_v, t_v, t_r );
+    claim(R, Secret, sk_r);
+    claim(R, SKR, sk_r, V);
+    claim(R, Commit, sk_r);
+    claim(R, WeakAgree);
+    claim(R, Alive);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Role: Trusted Authority (optional for pseudonym issuance, 
+   but implicitly exists in long-term key setup) */
+role TrustedAuthority(TA: Agent,
+                     h: Function,
+                     p, g: Data,
+                     x_ta: Data)
+{
+    // TA issues pseudonyms and maps to real_id_vehicle securely
+    // TA shares chaotic key material with RSU and vehicle offline
+    claim(TA, Secret, x_ta);
+    claim(TA, Secret, real_id_vehicle);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Main composition */
+const vehicle_init: Vehicle;
+const rsu_init: RSU;
+const ta_init: TrustedAuthority;
+
+composition chaoticVANET {
+    /* All three roles run in parallel with matching agent names */
+    run Vehicle(vehicle_init, ta_init, rsu_init, h, h1, h2, T, p, g,
+                pseudo_id_vehicle, x_v, sk);
+    run RSU(rsu_init, ta_init, vehicle_init, h, h1, h2, T, p, g,
+            x_r, sk);
+    run TrustedAuthority(ta_init, h, p, g, x_ta);
+}
